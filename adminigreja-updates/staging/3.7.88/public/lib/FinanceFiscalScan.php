@@ -220,7 +220,7 @@ final class FinanceFiscalScan
                 $itemLines[]=mb_substr($line,0,250);
             }
         }
-        $detailedDescription=$itemLines?mb_substr(implode("\\n",array_unique($itemLines)),0,2900):null;
+        $detailedDescription=$itemLines?mb_substr(implode("\n",array_unique($itemLines)),0,2900):null;
         $warnings=[];
         if($amount===null)$warnings[]='Não foi possível confirmar o valor total; informe-o manualmente.';
         if(!$issueDate)$warnings[]='Data não encontrada com segurança; confira no comprovante.';
