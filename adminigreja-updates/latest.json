@@ -1,36 +1,42 @@
 {
-  "version": "3.7.87",
+  "version": "3.7.88",
   "min_php": "8.1",
   "encoding": "base64",
   "parts": [
-    "releases/v3.7.87.01.b64.txt"
+    "releases/v3.7.88.01.b64.txt",
+    "releases/v3.7.88.02.b64.txt"
   ],
-  "sha256": "e76a82ea43c53f7b8ef79fc555d5435b1cce0969538940f27271df347fcfbb76",
+  "sha256": "90cc4011acc283a28fc6521165bd043747efee7b60d400ab0215203c168414a8",
   "files": [
     {
       "path": "public/finance.php",
-      "sha256": "a98dde1fdcaae820bda1fed2e7fbd666e138c28fcec0d8ef259f54075fe9a4c0"
+      "sha256": "97374a0262f8c827353f0385ade6859d05d476e235f29263b0dff46ced7ccf89"
     },
     {
-      "path": "public/finance-entry-edit.php",
-      "sha256": "c6b587762e271f7965e2cfa33573d1be8d977cf1c17c39137f32f8bc1c9ac8ee"
+      "path": "public/assets/finance-ocr-3788.js",
+      "sha256": "132011914c2d7cf3613afca983e47b6593d0c7fb12bb224043999ee625606f5e"
     },
     {
-      "path": "public/lib/FinanceEntryPresentation.php",
-      "sha256": "67e0bae0048c2046f351a3e71d7d0430a65c4c09d65d47bf6bf074e34c29f726"
+      "path": "public/lib/FinanceFiscalScan.php",
+      "sha256": "324f5725c0f796c4e35148bbca85d9664391bf08a0f5c94893a153ee89bba72c"
+    },
+    {
+      "path": "public/lib/FinanceVisionReader.php",
+      "sha256": "f09194a8e7a31c2572e43f18f186edfbac7383d78ec8c08b6fb5336c69fa3d2d"
     },
     {
       "path": "public/VERSION",
-      "sha256": "1b98f87125b4ae50f6c5959a1e820286a271657179281ea7be216329c45f61d2"
+      "sha256": "4788b6d4a85904a62f44e66f1302386b04e99df4597b52a6078b0c5d3f624f7a"
     }
   ],
   "notes": [
-    "Agora é possível vincular um membro cadastrado também a lançamentos de SAÍDA, pelo cadastro financeiro e pela edição.",
-    "Membro na saída é identificado como favorecido/beneficiário, não como dízimo nem como oferta.",
-    "Entradas continuam identificando o contribuinte e os dízimos sem mudança de classificação.",
-    "O nome pode continuar sendo digitado manualmente quando nenhum membro for selecionado.",
-    "O membro deve pertencer à igreja atual; mantidas permissões, auditoria, proteções de período e isolamento entre igrejas.",
-    "Sem alteração de valores, saldos, anexos ou registros antigos nesta atualização.",
-    "Testes PHP e de classificação de entradas/saídas passaram; verificar no servidor após instalar."
+    "Leitura OCR preenche a data do lançamento com a data de emissão impressa no cupom ou nota fiscal, quando reconhecida e válida.",
+    "Reconhecimento adicional de datas comuns em cupons com data e hora, sem inventar datas quando não forem legíveis.",
+    "Descrições legíveis dos produtos e serviços vão para Observações, com uma linha por item, até 3000 caracteres.",
+    "Descrição principal do lançamento continua como título resumido; a transcrição detalhada é separada.",
+    "O leitor opcional com IA também passa a extrair a descrição detalhada para Observações, além da data.",
+    "Campos e observações continuam editáveis para conferência antes de registrar o lançamento.",
+    "Mantidos controles financeiros, prevenção de duplicidade, anexos e isolamento por igreja.",
+    "Sintaxe e extração de dados testadas no GitHub; conferir notas reais após instalar."
   ]
 }
