@@ -1,0 +1,121 @@
+name: Publish Igreja Master 3.7.88 Fiscal Dates and Item Descriptions
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-igreja-master-3788.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  verify-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate PHP and JavaScript, test receipt extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=adminigreja-updates/staging/3.7.88/public
+          php -l "$root/finance.php"
+          php -l "$root/lib/FinanceFiscalScan.php"
+          php -l "$root/lib/FinanceVisionReader.php"
+          node --check "$root/assets/finance-ocr-3788.js"
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('adminigreja-updates/staging/3.7.88/public')
+          f=(root/'finance.php').read_text()
+          s=(root/'lib/FinanceFiscalScan.php').read_text()
+          v=(root/'lib/FinanceVisionReader.php').read_text()
+          j=(root/'assets/finance-ocr-3788.js').read_text()
+          assert (root/'VERSION').read_text().strip()=='3.7.88'
+          assert 'finance-ocr-3788.js?v=3.7.88' in f
+          assert 'name="transaction_date"' in f and 'name="notes"' in f
+          assert "data.date && /^\\d{4}-\\d{2}-\\d{2}$/.test(data.date)" in j
+          assert "setField('transaction_date',data.date)" in j
+          assert "setField('issued_at',data.date)" in j
+          assert "if(data.detailed_description)" in j
+          assert "field('notes')" in j
+          assert "'detailed_description'=>$detailedDescription" in s
+          assert "'detailed_description'=>$detailedDescription" in v
+          assert "'detailed_description','category'" in v
+          assert "checkdate(" in s
+          assert 'FinancePeriodGuard::assertOpen' in f
+          assert 'DROP TABLE' not in f
+          print('PASS: syntax, fiscal date transfer, complete item observations, old financial protections')
+          PY
+          tmp=$(mktemp -d)
+          cp "$root/lib/FinanceFiscalScan.php" "$tmp/FinanceFiscalScan.php"
+          cp adminigreja-updates/staging/3.7.77/public/lib/FinancePixProofReader.php "$tmp/FinancePixProofReader.php"
+          php -r '
+            require $argv[1];
+            $text="NFC-e\nMERCADO EXEMPLO\nCNPJ 12.345.678/0001-90\nDescrição dos Produtos\n001 ARROZ BRANCO 5KG 1 UN\n002 FEIJAO CARIOCA 1KG 2 UN\nTOTAL: 45,90\nEmissão: 21/11/2026 12:34";
+            $data=FinanceFiscalScan::parse($text);
+            if(($data["date"]??null)!=="2026-11-21") {var_export($data["date"]);exit(1);}
+            if(!str_contains((string)($data["detailed_description"]??""),"ARROZ BRANCO"))exit(2);
+            if(!str_contains((string)($data["detailed_description"]??""),"FEIJAO CARIOCA"))exit(3);
+            echo "PASS: receipt date and all item lines\n";
+          ' "$tmp/FinanceFiscalScan.php"
+      - name: Publish verified incremental update
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,io,json,hashlib,tarfile
+          root=Path('adminigreja-updates')
+          m=root/'latest.json'
+          prev=json.loads(m.read_text())
+          if prev['version']=='3.7.88':
+              print('Already published')
+              raise SystemExit(0)
+          assert prev['version']=='3.7.87','Unexpected predecessor '+str(prev['version'])
+          stage=root/'staging/3.7.88'
+          paths=['public/finance.php','public/assets/finance-ocr-3788.js','public/lib/FinanceFiscalScan.php','public/lib/FinanceVisionReader.php','public/VERSION']
+          files={p:(stage/p).read_bytes() for p in paths}
+          out=io.BytesIO()
+          with tarfile.open(fileobj=out,mode='w:gz') as tar:
+              for p in paths:tar.add(stage/p,arcname=p,recursive=False)
+          raw=out.getvalue()
+          with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+              for p in paths:assert tar.extractfile(p).read()==files[p]
+          encoded=base64.b64encode(raw)
+          parts=[]
+          for offset in range(0,len(encoded),60000):
+              name=f'releases/v3.7.88.{len(parts)+1:02d}.b64.txt'
+              (root/name).write_bytes(encoded[offset:offset+60000])
+              parts.append(name)
+          release={
+              'version':'3.7.88','min_php':'8.1','encoding':'base64',
+              'parts':parts,'sha256':hashlib.sha256(raw).hexdigest(),
+              'files':[{'path':p,'sha256':hashlib.sha256(contents).hexdigest()} for p,contents in files.items()],
+              'notes':[
+                  'Leitura OCR preenche a data do lançamento com a data de emissão impressa no cupom ou nota fiscal, quando reconhecida e válida.',
+                  'Reconhecimento adicional de datas comuns em cupons com data e hora, sem inventar datas quando não forem legíveis.',
+                  'Descrições legíveis dos produtos e serviços vão para Observações, com uma linha por item, até 3000 caracteres.',
+                  'Descrição principal do lançamento continua como título resumido; a transcrição detalhada é separada.',
+                  'O leitor opcional com IA também passa a extrair a descrição detalhada para Observações, além da data.',
+                  'Campos e observações continuam editáveis para conferência antes de registrar o lançamento.',
+                  'Mantidos controles financeiros, prevenção de duplicidade, anexos e isolamento por igreja.',
+                  'Sintaxe e extração de dados testadas no GitHub; conferir notas reais após instalar.'
+              ]}
+          m.write_text(json.dumps(release,ensure_ascii=False,indent=2)+'\n')
+          print('Prepared 3.7.88',len(paths),'files',len(parts),'parts')
+          PY
+          git config user.name "Igreja Master Update Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add adminigreja-updates/latest.json adminigreja-updates/releases/v3.7.88.*.b64.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish Igreja Master 3.7.88 fiscal date and item details OCR"
+          git pull --rebase origin main
+          git push origin HEAD:main
