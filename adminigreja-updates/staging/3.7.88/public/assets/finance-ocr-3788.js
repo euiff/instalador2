@@ -66,7 +66,7 @@
    }else if(fiscal)setField('direction','expense');
    if(data.document_type)setField('document_type',data.document_type);
    // Emissão impressa no cupom/nota -> data do lançamento; nunca inventar data.
-   if(data.date && /^\\d{4}-\\d{2}-\\d{2}$/.test(data.date)){
+   if(data.date && /^\d{4}-\d{2}-\d{2}$/.test(data.date)){
      setField('transaction_date',data.date);
      setField('issued_at',data.date);
    }
@@ -97,7 +97,7 @@
      if(notes){
        const detail=String(data.detailed_description).trim().slice(0,2900);
        const old=String(notes.value||'').trim();
-       const result=old && !old.includes(detail) ? old+'\\n'+detail : (old||detail);
+       const result=old && !old.includes(detail) ? old+'\n'+detail : (old||detail);
        notes.value=result.slice(0,3000);
        notes.dispatchEvent(new Event('input',{bubbles:true}));
        notes.dispatchEvent(new Event('change',{bubbles:true}));
