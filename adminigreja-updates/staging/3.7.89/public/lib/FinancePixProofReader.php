@@ -63,7 +63,7 @@ final class FinancePixProofReader
     {
         // "Gerado em" is not the transaction date: never use it.
         $labels='(?:TRANSFERID[AO]|REALIZAD[AO]|PAGO|ENVIADO|RECEBIDO|EFETUAD[AO]|CONCLU[ÍI]D[AO])\s+EM'
-              .'|(?:DATA(?:\s+(?:DA|DO))?\s*(?:TRANSA[ÇC][ÃA]O|TRANSFER[ÊE]NCIA|PAGAMENTO|PIX|OPERA[ÇC][ÃA]O)?)'
+              .'|(?:DATA\s+(?:DA\s+|DO\s+)?(?:TRANSA[ÇC][ÃA]O|TRANSFER[ÊE]NCIA|PAGAMENTO|PIX|OPERA[ÇC][ÃA]O)|DATA\s*[:\-])'
               .'|(?:DIA\s+DO\s+PAGAMENTO)';
         for($i=0;$i<count($lines);$i++){
             $line=trim($lines[$i]);
