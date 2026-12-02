@@ -1,0 +1,131 @@
+name: Publish Igreja Master 3.7.89 OCR Dates and Payee
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-igreja-master-3789.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  test-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify syntax and date/recipient parsing scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=adminigreja-updates/staging/3.7.89/public
+          php -l "$root/lib/FinanceFiscalScan.php"
+          php -l "$root/lib/FinancePixProofReader.php"
+          php -l "$root/lib/FinanceVisionReader.php"
+          php -l "$root/finance.php"
+          node --check "$root/assets/finance-ocr-3789.js"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('adminigreja-updates/staging/3.7.89/public')
+          f=(p/'finance.php').read_text()
+          j=(p/'assets/finance-ocr-3789.js').read_text()
+          v=(p/'lib/FinanceVisionReader.php').read_text()
+          assert (p/'VERSION').read_text().strip()=='3.7.89'
+          assert '/assets/finance-ocr-3789.js?v=3.7.89' in f
+          assert "setField('transaction_date',data.date)" in j
+          assert "setField('counterparty',payee)" in j
+          assert "data.receiver||data.issuer" in j and "data.payer||data.issuer" in j
+          assert "name=\"notes\"" in f
+          assert 'data-fiscal-autofill' in f
+          assert "'receiver'=>$receiver" in v
+          assert "WHERE e.church_id=? AND e.id=? LIMIT 1" not in f or 'require __DIR__' in f
+          assert 'DROP TABLE' not in f
+          print('PASS: OCR form bindings, beneficiary assignment and financial guards')
+          PY
+          cp "$root/lib/FinanceFiscalScan.php" /tmp/FinanceFiscalScan.php
+          cp "$root/lib/FinancePixProofReader.php" /tmp/FinancePixProofReader.php
+          cat >/tmp/test-igreja-3789.php <<'PHP'
+          <?php
+          require '/tmp/FinanceFiscalScan.php';
+          function check(bool $ok,string $label):void {
+              if(!$ok){fwrite(STDERR,'FAILED: '.$label.PHP_EOL);exit(1);}
+              echo 'PASS: '.$label.PHP_EOL;
+          }
+          $fiscal=FinanceFiscalScan::parse("NFC-e\nMERCADO EXEMPLO\nCNPJ: 12.345.678/0001-90\nData e Hora de Emissão: 30/11/2026 14:03\nDescrição dos Produtos\n001 ARROZ BRANCO 5KG\nTOTAL: 45,90");
+          check(($fiscal['date']??null)==='2026-11-30','fiscal labeled date and time');
+          check(str_contains((string)($fiscal['detailed_description']??''),'ARROZ'),'fiscal product details retained');
+          $receipt=FinanceFiscalScan::parse("RECIBO DE PAGAMENTO\nFavorecido: Maria de Souza\nData do pagamento: 29/11/2026\nValor: 120,00");
+          check(($receipt['receiver']??null)==='Maria de Souza','non-Pix receipt beneficiary');
+          check(($receipt['date']??null)==='2026-11-29','receipt payment date');
+          $pix=FinanceFiscalScan::parse("Comprovante PIX enviado\nRealizado em 02/12/2026 às 14:32\nRecebedor: João da Silva\nPagador: Igreja Casa da Bênção\nR$ 120,00");
+          check(($pix['receiver']??null)==='João da Silva','inline Pix receiver');
+          check(($pix['payer']??null)==='Igreja Casa da Bênção','inline Pix payer');
+          check(($pix['date']??null)==='2026-12-02','Pix payment date');
+          $pix2=FinanceFiscalScan::parse("Comprovante de transferência Pix\nData da transação\n01/12/2026\nRecebedor\nNome\nAna Maria Ribeiro\nPagador\nNome\nIgreja Casa da Bênção\nR$ 20,00");
+          check(($pix2['date']??null)==='2026-12-01','Pix date on following line');
+          check(($pix2['receiver']??null)==='Ana Maria Ribeiro','multi-line Pix beneficiary');
+          $generated=FinanceFiscalScan::parse("Comprovante Pix enviado\nComprovante gerado em 02/12/2026\nRecebedor: João da Silva\nR$ 20,00");
+          check(empty($generated['date']),'do not confuse PDF generation date with payment date');
+          PHP
+          php /tmp/test-igreja-3789.php
+      - name: Publish incremental patch to Master channel
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,base64,tarfile,io,hashlib
+          root=Path('adminigreja-updates')
+          manifest=root/'latest.json'
+          previous=json.loads(manifest.read_text())
+          if previous['version']=='3.7.89':
+              print('Already published')
+              raise SystemExit(0)
+          assert previous['version']=='3.7.88',previous['version']
+          stage=root/'staging/3.7.89'
+          paths=['public/finance.php','public/assets/finance-ocr-3789.js','public/lib/FinanceFiscalScan.php','public/lib/FinancePixProofReader.php','public/lib/FinanceVisionReader.php','public/VERSION']
+          files={p:(stage/p).read_bytes() for p in paths}
+          archive=io.BytesIO()
+          with tarfile.open(fileobj=archive,mode='w:gz') as tar:
+              for p in paths:tar.add(stage/p,arcname=p,recursive=False)
+          raw=archive.getvalue()
+          with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+              for p in paths:assert tar.extractfile(p).read()==files[p]
+          encoded=base64.b64encode(raw)
+          parts=[]
+          for start in range(0,len(encoded),60000):
+              path=f'releases/v3.7.89.{len(parts)+1:02d}.b64.txt'
+              (root/path).write_bytes(encoded[start:start+60000])
+              parts.append(path)
+          latest={
+              'version':'3.7.89','min_php':'8.1','encoding':'base64',
+              'parts':parts,'sha256':hashlib.sha256(raw).hexdigest(),
+              'files':[{'path':p,'sha256':hashlib.sha256(data).hexdigest()} for p,data in files.items()],
+              'notes':[
+                'Leitor OCR de Pix aceita beneficiário/recebedor/favorecido na mesma linha ou separado em Nome, sem confundir com banco.',
+                'Comprovantes Pix reconhecem data efetiva do pagamento em formatos adicionais, inclusive em linha seguinte, e ignoram data de geração do PDF.',
+                'Cupons e notas reconhecem Data e Hora de Emissão, datas ISO e datas fiscais completas válidas.',
+                'Recibos não Pix reconhecem favorecido ou beneficiário e data de pagamento quando impressos.',
+                'Em saídas o campo Favorecido/Pagador recebe quem recebeu o dinheiro; em entradas, o nome de quem pagou, quando legível.',
+                'Os dados ficam disponíveis para conferência antes de salvar; nenhum valor ou membro é vinculado automaticamente.',
+                'Preservadas leitura de itens para Observações, anexos, visualizador, categorias e proteção financeira.',
+                'Testes PHP/JS e casos sintéticos de data e beneficiário aprovados; precisão em documentos reais precisa ser confirmada na hospedagem.'
+              ]}
+          manifest.write_text(json.dumps(latest,ensure_ascii=False,indent=2)+'\n')
+          print('Prepared',latest['version'],len(paths),'files',len(parts),'parts')
+          PY
+          git config user.name "Igreja Master Update Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add adminigreja-updates/latest.json adminigreja-updates/releases/v3.7.89.*.b64.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish Igreja Master 3.7.89 date and beneficiary auto read"
+          git pull --rebase origin main
+          git push origin HEAD:main
