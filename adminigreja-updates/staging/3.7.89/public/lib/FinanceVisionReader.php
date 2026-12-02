@@ -199,7 +199,7 @@ PROMPT;
         $receiver=$get('receiver');
         // Do not mix issuer with bank name; the church-party resolver
         // only trusts explicit payer/receiver fields for a Pix proof.
-        if($documentType!=='proof'){$payer=null;$receiver=null;}
+        if(in_array($documentType,['invoice','fiscal_coupon'],true)){$payer=null;$receiver=null;}
         if($payer)$payer=mb_substr(preg_replace('/\s+/u',' ',$payer)??$payer,0,190);
         if($receiver)$receiver=mb_substr(preg_replace('/\s+/u',' ',$receiver)??$receiver,0,190);
         $issuer=$get('issuer');
