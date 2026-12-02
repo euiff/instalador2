@@ -159,7 +159,7 @@ final class FinanceFiscalScan
             }
             return null;
         };
-        $dateLabel='/(?:DATA\s+(?:(?:E\s+)?HORA\s+(?:DA\s+)?)?(?:EMISS[ÃA]O|AUTORIZA[ÇC][ÃA]O)|'
+        $dateLabel='/(?:DATA\s+(?:(?:E\s+)?HORA\s+(?:(?:DA|DE)\s+)?)?(?:EMISS[ÃA]O|AUTORIZA[ÇC][ÃA]O)|'
                   .'DATA\s+(?:DA\s+)?(?:COMPRA|OPERA[ÇC][ÃA]O|TRANSA[ÇC][ÃA]O|PAGAMENTO)|'
                   .'EMISS[ÃA]O|EMITID[AO]\s+EM|D[TH]\s*(?:EMI|EMISS[ÃA]O)|'
                   .'REALIZAD[AO]\s+EM|PAGO\s+EM)/iu';
