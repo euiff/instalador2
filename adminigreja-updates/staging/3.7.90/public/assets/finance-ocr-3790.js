@@ -121,6 +121,23 @@
    }
    if(data.payment_method)setField('payment_method',data.payment_method);
    if(data.category)setField('category',data.category);
+   // Identificar também quem iniciou a transferência, inclusive quando o
+   // favorecido é outra pessoa. Não associar automaticamente a um membro.
+   if(data.payer || data.receiver){
+     const notes=field('notes');
+     if(notes){
+       const personDetails=[
+         data.payer?'Pagador/remetente: '+String(data.payer).trim():null,
+         data.receiver?'Recebedor/favorecido: '+String(data.receiver).trim():null
+       ].filter(Boolean);
+       let current=String(notes.value||'').trim();
+       for(const line of personDetails){
+         if(!current.includes(line))current+=(current?'\n':'')+line;
+       }
+       notes.value=current.slice(0,3000);
+       notes.dispatchEvent(new Event('input',{bubbles:true}));
+     }
+   }
    // Fill description last: assistant may regenerate it while other fields change.
    if(data.description)setField('description',data.description);
    // O título curto continua no campo Descrição; a relação completa de itens
