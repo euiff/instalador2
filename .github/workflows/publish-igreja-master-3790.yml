@@ -1,0 +1,131 @@
+name: Publish Igreja Master 3.7.90 Single Scan Form and Transfer Payer
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-igreja-master-3790.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate PHP/JS and transfer recipients and scan step collapse
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=adminigreja-updates/staging/3.7.90/public
+          php -l "$root/finance.php"
+          php -l "$root/lib/FinancePixProofReader.php"
+          node --check "$root/assets/finance-ocr-3790.js"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('adminigreja-updates/staging/3.7.90/public')
+          finance=(p/'finance.php').read_text()
+          js=(p/'assets/finance-ocr-3790.js').read_text()
+          bank=(p/'lib/FinancePixProofReader.php').read_text()
+          assert (p/'VERSION').read_text().strip()=='3.7.90'
+          assert 'finance-ocr-3790.js?v=3.7.90' in finance
+          assert 'data-fiscal-compact-summary' in finance and 'data-fiscal-reopen' in finance
+          assert 'im-fiscal-compact' in finance and 'im-fiscal-compact' in js
+          assert 'finishReading(extracted)' in js and 'finishReading(payload.fields||{})' in js
+          assert 'reopenReader?.addEventListener' in js
+          assert 'scrollIntoView' in js
+          assert "data.payer?'Pagador/remetente:" in js
+          assert "data.receiver?'Recebedor/favorecido:" in js
+          assert "data.receiver||data.issuer" in js
+          assert "data.direction_source==='party_unconfirmed'" in js
+          assert "str_contains($upper,'PIX')" in bank
+          assert "'payment_method'=>$isPix?'PIX manual':'Transferência'" in bank
+          assert 'data-finance-entry-fields' in finance
+          assert "form[data-finance-attachment][data-fiscal-autofill]" in js
+          assert 'FinancePeriodGuard::assertOpen' in finance
+          assert 'DROP TABLE' not in finance
+          print('PASS: document stays in single form, re-open control, payer+payee preserved, prior finance guards')
+          PY
+          cp adminigreja-updates/staging/3.7.89/public/lib/FinanceFiscalScan.php /tmp/FinanceFiscalScan.php
+          cp "$root/lib/FinancePixProofReader.php" /tmp/FinancePixProofReader.php
+          cat >/tmp/test-3790.php <<'PHP'
+          <?php
+          require '/tmp/FinanceFiscalScan.php';
+          function check(bool $yes,string $label):void{
+              if(!$yes){fwrite(STDERR,'FAIL '.$label.PHP_EOL);exit(1);}
+              echo 'PASS '.$label.PHP_EOL;
+          }
+          $pix=FinanceFiscalScan::parse("Comprovante de transferência Pix\nRealizado em 02/12/2026\nPagador: Maria da Silva\nRecebedor: Carlos Alberto\nR$ 50,00");
+          check(($pix['payer']??null)==='Maria da Silva','Pix sender');
+          check(($pix['receiver']??null)==='Carlos Alberto','Pix recipient');
+          check(($pix['date']??null)==='2026-12-02','Pix payment date');
+          $ted=FinanceFiscalScan::parse("Comprovante de transferência TED\nData da transação 02/12/2026\nPagador: Maria da Silva\nFavorecido: Carlos Alberto\nR$ 50,00");
+          check(($ted['payer']??null)==='Maria da Silva','TED sender');
+          check(($ted['receiver']??null)==='Carlos Alberto','TED beneficiary');
+          check(($ted['payment_method']??null)==='Transferência','TED payment method');
+          $generated=FinanceFiscalScan::parse("Comprovante Pix enviado\nComprovante gerado em 02/12/2026\nRecebedor: Carlos Alberto\nR$ 50,00");
+          check(empty($generated['date']),'generated PDF date not payment date');
+          PHP
+          php /tmp/test-3790.php
+      - name: Publish incremental update for Master
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import base64,tarfile,io,json,hashlib
+          root=Path('adminigreja-updates')
+          manifest=root/'latest.json'
+          current=json.loads(manifest.read_text())
+          if current['version']=='3.7.90':
+              print('Already published 3.7.90')
+              raise SystemExit(0)
+          assert current['version']=='3.7.89','Unexpected predecessor '+str(current['version'])
+          stage=root/'staging/3.7.90'
+          paths=['public/finance.php','public/assets/finance-ocr-3790.js','public/lib/FinancePixProofReader.php','public/VERSION']
+          files={p:(stage/p).read_bytes() for p in paths}
+          buf=io.BytesIO()
+          with tarfile.open(fileobj=buf,mode='w:gz') as tar:
+              for p in paths:tar.add(stage/p,arcname=p,recursive=False)
+          raw=buf.getvalue()
+          with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+              for p in paths:assert tar.extractfile(p).read()==files[p]
+          encoded=base64.b64encode(raw)
+          parts=[]
+          for offset in range(0,len(encoded),60000):
+              dest=f'releases/v3.7.90.{len(parts)+1:02d}.b64.txt'
+              (root/dest).write_bytes(encoded[offset:offset+60000])
+              parts.append(dest)
+          update={
+              'version':'3.7.90','min_php':'8.1','encoding':'base64',
+              'parts':parts,'sha256':hashlib.sha256(raw).hexdigest(),
+              'files':[{'path':p,'sha256':hashlib.sha256(contents).hexdigest()} for p,contents in files.items()],
+              'notes':[
+                  'Após selecionar e ler o documento, a primeira etapa recolhe automaticamente e o formulário final fica em foco, sem duplicação visual de dados.',
+                  'O arquivo original permanece anexado ao formulário: recolher a leitura não salva nem envia o lançamento automaticamente.',
+                  'Há botão Ver leitura/trocar documento para revisar e reenviar, mantendo acesso à IA opcional.',
+                  'Em comprovantes bancários Pix e TED, ler pagador/remetente e recebedor/favorecido quando legíveis.',
+                  'Nome do pagador e do recebedor aparecem nas Observações, para não perder a identidade do responsável pela transferência.',
+                  'Em saídas, o favorecido identificado pode preencher o campo Favorecido/Pagador; casos ambíguos exigem conferência manual.',
+                  'Persistem as proteções contra duplicidade e os campos de data, valor, itens e comprovante existentes.',
+                  'Testes PHP/JavaScript e transferência sintética realizados; validar documentos reais em aparelho após instalar.'
+              ]}
+          manifest.write_text(json.dumps(update,ensure_ascii=False,indent=2)+'\n')
+          print('Prepared',update['version'],len(paths),'files',len(parts),'parts')
+          PY
+          git config user.name "Igreja Master Update Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add adminigreja-updates/latest.json adminigreja-updates/releases/v3.7.90.*.b64.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish Igreja Master 3.7.90 compact OCR and transfer payer"
+          git pull --rebase origin main
+          git push origin HEAD:main
