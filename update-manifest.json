@@ -1,9 +1,18 @@
 {
-  "version": "2.0.32",
-  "notes": "Corrige o PIX que ficava com apenas um tique: mantém o botão Copiar chave Pix e encaminha a chave em texto quando não há confirmação de entrega do cartão. Preserva a mensagem original de cobrança.",
-  "sha256": "23b1b7ab72572ea7a2181c93932d4f6b8800095e1bceba9088e7459e6a75c42b",
+  "version": "2.0.31",
+  "notes": "Simplifica o segundo cartão PIX para não repetir plano, valor e vencimento que já aparecem na primeira mensagem. O cartão mostra apenas o tipo da chave PIX, uma orientação curta e o botão Copiar chave Pix. Mantém todas as correções anteriores.",
+  "sha256": "1c226fd26aa8addce6a4fd7b8f7a787c030b08b60b4aa4c0647a0f88ce9e3ef0",
   "package_parts": [
-    "garra-vip/2.0.32/part-000.b64"
+    "garra-vip/2.0.31/chunk-00.b64",
+    "garra-vip/2.0.31/chunk-01.b64",
+    "garra-vip/2.0.31/chunk-02.b64",
+    "garra-vip/2.0.31/chunk-03.b64",
+    "garra-vip/2.0.31/chunk-04.b64",
+    "garra-vip/2.0.31/chunk-05.b64",
+    "garra-vip/2.0.31/chunk-06.b64",
+    "garra-vip/2.0.31/chunk-07.b64",
+    "garra-vip/2.0.31/chunk-08.b64",
+    "garra-vip/2.0.31/chunk-09.b64"
   ],
-  "released_at": "2026-12-03"
+  "released_at": "2026-10-18T19:28:00-03:00"
 }
