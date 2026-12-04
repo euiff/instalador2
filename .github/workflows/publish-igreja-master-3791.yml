@@ -1,0 +1,120 @@
+name: Publish Igreja Master 3.7.91 Finance UX Simplification
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/publish-igreja-master-3791.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  check-and-publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          coverage: none
+      - name: Verify PHP syntax, optional controls and retained financial logic
+        shell: bash
+        run: |
+          set -euo pipefail
+          root=adminigreja-updates/staging/3.7.91/public
+          php -l "$root/finance.php"
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('adminigreja-updates/staging/3.7.91/public')
+          finance=(p/'finance.php').read_text()
+          previous=Path('adminigreja-updates/staging/3.7.90/public/finance.php').read_text()
+          assert (p/'VERSION').read_text().strip()=='3.7.91'
+          assert 'data-finance-extras-container' in finance
+          assert '<summary class="btn btn-light">📎 Adicionar mais documentos (opcional)</summary>' in finance
+          assert 'data-extra-attachment-picker' in finance
+          assert 'name="extra_document_type"' in finance
+          assert 'name="extra_document_tokens"' in finance
+          assert 'data-extra-attachment-status' in finance
+          assert 'data-finance-submit' in finance
+          assert 'data-fiscal-autofill' in finance
+          assert 'data-fiscal-review' in finance
+          assert 'data-finance-entry-fields' in finance
+          assert 'data-finance-advanced' in finance
+          assert 'finance-ocr-3790.js?v=3.7.90' in finance
+          assert '<th>Docs.</th><th>Ações</th><th>Data</th>' in finance
+          assert 'FinancePeriodGuard::assertOpen' in finance
+          assert 'finance-document-preview-3782.js?v=3.7.82' in finance
+          assert 'finance-entry-edit.php' in finance
+          assert 'data-finance-person-label' in finance
+          assert "DROP TABLE" not in finance
+          # No removed financial input actions: names and upload attributes preserved.
+          import re
+          inputs=lambda content: sorted(re.findall(r'<(?:input|select|textarea)\b[^>]*\bname="([^"]+)"',content))
+          assert inputs(finance)==inputs(previous), 'An input name was removed, risking data loss'
+          for action in ['value="entry"','value="archive"','value="payable"']:
+              assert (action in finance)==(action in previous),action
+          assert finance.count('data-extra-attachments')==previous.count('data-extra-attachments')
+          assert finance.count('data-finance-attachment')==previous.count('data-finance-attachment')
+          assert finance.count('data-finance-submit')==previous.count('data-finance-submit')
+          # The optional additional documents section remains inside the entry form.
+          begin=finance.index('<form method="post" action="/finance.php" enctype="multipart/form-data" data-expense-receipt-form')
+          end=finance.index('</form>',begin)
+          entry=finance[begin:end]
+          assert entry.index('<details class="im-finance-extra-toggle"')<entry.index('data-extra-attachments')
+          assert entry.index('</details>',entry.index('data-extra-attachment-status'))<entry.index('data-finance-submit')
+          print('PASS: PHP lint, progressive disclosure, equal input schema, upload and finance guards intact')
+          PY
+      - name: Publish incremental update to Master
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import io,tarfile,json,base64,hashlib
+          root=Path('adminigreja-updates')
+          manifest=root/'latest.json'
+          current=json.loads(manifest.read_text())
+          if current['version']=='3.7.91':
+              print('3.7.91 already published')
+              raise SystemExit(0)
+          assert current['version']=='3.7.90','Unexpected predecessor '+str(current['version'])
+          staged=root/'staging/3.7.91'
+          paths=['public/finance.php','public/VERSION']
+          files={p:(staged/p).read_bytes() for p in paths}
+          buffer=io.BytesIO()
+          with tarfile.open(fileobj=buffer,mode='w:gz') as tar:
+              for p in paths:tar.add(staged/p,arcname=p,recursive=False)
+          raw=buffer.getvalue()
+          with tarfile.open(fileobj=io.BytesIO(raw),mode='r:gz') as tar:
+              for p in paths:assert tar.extractfile(p).read()==files[p]
+          encoded=base64.b64encode(raw)
+          parts=[]
+          for pos in range(0,len(encoded),60000):
+              part=f'releases/v3.7.91.{len(parts)+1:02d}.b64.txt'
+              (root/part).write_bytes(encoded[pos:pos+60000])
+              parts.append(part)
+          release={
+              'version':'3.7.91','min_php':'8.1','encoding':'base64',
+              'parts':parts,'sha256':hashlib.sha256(raw).hexdigest(),
+              'files':[{'path':p,'sha256':hashlib.sha256(contents).hexdigest()} for p,contents in files.items()],
+              'notes':[
+                  'Tela de lançamento financeiro simplificada: textos repetidos removidos e instruções técnicas mantidas na ajuda.',
+                  'Anexos adicionais passam a aparecer somente quando a pessoa tocar em Adicionar mais documentos (opcional).',
+                  'Campo do documento principal, dados financeiros essenciais e botão Registrar lançamento permanecem visíveis.',
+                  'Preservados os mesmos campos de formulário, uploads extras, prevenção de duplicidade, relatórios, categorias e dados.',
+                  'Etapa OCR continua recolhendo automaticamente após a leitura e levando ao formulário final, conforme 3.7.90.',
+                  'Início de revisão de clareza de Membros, Usuários, Configurações e navegação; alterações com risco de regra de negócio não foram removidas.',
+                  'Verificação automática de sintaxe e preservação de todos os nomes de campos concluída; confirmar experiência no site autenticado.'
+              ]}
+          manifest.write_text(json.dumps(release,ensure_ascii=False,indent=2)+'\n')
+          print('Prepared',release['version'],len(paths),'files',len(parts),'parts')
+          PY
+          git config user.name "Igreja Master Update Bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add adminigreja-updates/latest.json adminigreja-updates/releases/v3.7.91.*.b64.txt
+          git diff --cached --quiet && exit 0
+          git commit -m "Publish Igreja Master 3.7.91 simplified finance entry interface"
+          git pull --rebase origin main
+          git push origin HEAD:main
