@@ -1,37 +1,28 @@
 {
-  "version": "3.7.90",
+  "version": "3.7.91",
   "min_php": "8.1",
   "encoding": "base64",
   "parts": [
-    "releases/v3.7.90.01.b64.txt"
+    "releases/v3.7.91.01.b64.txt"
   ],
-  "sha256": "df103cdbbf0a80ac26716e5ae6969ba09c1e0ea00e035d1af859263b3584bf24",
+  "sha256": "be9353e8a262d1c38222272207af47d8cd3b1cfbe8163abe8db6396cc1f91528",
   "files": [
     {
       "path": "public/finance.php",
-      "sha256": "e5b25b98fcb0ca44d8be39a2ccff5dc5e9b6051b61ac9cbe8346ff1d648ef5c5"
-    },
-    {
-      "path": "public/assets/finance-ocr-3790.js",
-      "sha256": "77ef6d55053fae9a4d6cece82d84873a7e812568f9ebe8e00e7b3141caeffa94"
-    },
-    {
-      "path": "public/lib/FinancePixProofReader.php",
-      "sha256": "f1ba0f56d3dd747e113de92fce5cd7c39f812f7652291a1db87bdc00b8bb9209"
+      "sha256": "43ab70bf8e615fb17cc11b97dab713a31b17570d1007928994aa2ba115e427e6"
     },
     {
       "path": "public/VERSION",
-      "sha256": "5d000e29e407ba545d686d192f8cef1c9eca25c5cf48d8c19e65846d021dc3fb"
+      "sha256": "61bef22d3186f956beaabd44cafbab33191a31dee5435f801038565bb8fc93ed"
     }
   ],
   "notes": [
-    "Após selecionar e ler o documento, a primeira etapa recolhe automaticamente e o formulário final fica em foco, sem duplicação visual de dados.",
-    "O arquivo original permanece anexado ao formulário: recolher a leitura não salva nem envia o lançamento automaticamente.",
-    "Há botão Ver leitura/trocar documento para revisar e reenviar, mantendo acesso à IA opcional.",
-    "Em comprovantes bancários Pix e TED, ler pagador/remetente e recebedor/favorecido quando legíveis.",
-    "Nome do pagador e do recebedor aparecem nas Observações, para não perder a identidade do responsável pela transferência.",
-    "Em saídas, o favorecido identificado pode preencher o campo Favorecido/Pagador; casos ambíguos exigem conferência manual.",
-    "Persistem as proteções contra duplicidade e os campos de data, valor, itens e comprovante existentes.",
-    "Testes PHP/JavaScript e transferência sintética realizados; validar documentos reais em aparelho após instalar."
+    "Tela de lançamento financeiro simplificada: textos repetidos removidos e instruções técnicas mantidas na ajuda.",
+    "Anexos adicionais passam a aparecer somente quando a pessoa tocar em Adicionar mais documentos (opcional).",
+    "Campo do documento principal, dados financeiros essenciais e botão Registrar lançamento permanecem visíveis.",
+    "Preservados os mesmos campos de formulário, uploads extras, prevenção de duplicidade, relatórios, categorias e dados.",
+    "Etapa OCR continua recolhendo automaticamente após a leitura e levando ao formulário final, conforme 3.7.90.",
+    "Início de revisão de clareza de Membros, Usuários, Configurações e navegação; alterações com risco de regra de negócio não foram removidas.",
+    "Verificação automática de sintaxe e preservação de todos os nomes de campos concluída; confirmar experiência no site autenticado."
   ]
 }
